@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% block title %}Recepção | Academia{% endblock %}
+{% block content %}
+  <p class="eyebrow text-uppercase">Painel da recepção</p>
+  <h1 class="fw-bold">Rotina da academia</h1>
+  <p class="text-secondary mb-4">Consulte as listas das turmas e atualize as mensalidades dos alunos.</p>
+  <div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-4">
+    <h2 class="h4 mb-0">Turmas de {{ dia.strftime('%d/%m/%Y') }}</h2>
+    <form method="get" class="d-flex gap-2 align-items-end">
+      <div><label class="form-label small" for="dia">Data da consulta</label><input class="form-control" type="date" id="dia" name="dia" value="{{ dia.isoformat() }}" required></div>
+      <button class="btn btn-outline-primary" type="submit">Consultar</button>
+    </form>
+  </div>
+  <div class="row g-3 mb-5">
+    {% for turma in turmas %}
+      <div class="col-md-6 col-lg-4">
+        <article class="card p-4 h-100">
+          <span class="small text-secondary">{{ turma.inicio.strftime('%H:%M') }} - {{ turma.fim.strftime('%H:%M') }}</span>
+          <h3 class="h5 mt-2">{{ turma.modalidade }}</h3>
+          <p>{{ listas[turma.id]|length }} confirmados / {{ turma.capacidade }} vagas</p>
+          <h4 class="h6">Lista de alunos confirmados</h4>
+          <ul class="mb-0 ps-3">{% for aluno in listas[turma.id] %}<li>{{ aluno.nome }}</li>{% else %}<li>Nenhuma reserva.</li>{% endfor %}</ul>
+        </article>
+      </div>
+    {% else %}
+      <div class="col-12"><p class="card p-4 text-secondary">Nenhuma turma cadastrada para esta data.</p></div>
+    {% endfor %}
+  </div>
+  <h2 class="h4 mb-3">Mensalidades</h2>
+  <div class="card overflow-hidden"><div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <caption class="px-3">Controle manual dos pagamentos recebidos na recepção.</caption>
+      <thead class="table-light"><tr><th scope="col">Aluno</th><th scope="col">E-mail</th><th scope="col">Situação</th><th scope="col">Atualizar</th></tr></thead>
+      <tbody>{% for aluno in alunos %}
+        <tr>
+          <td>{{ aluno.nome }}</td><td>{{ aluno.email }}</td>
+          <td><span class="badge {{ 'text-bg-success' if aluno.mensalidade == 'em_dia' else 'text-bg-warning' }}">{{ 'Em dia' if aluno.mensalidade == 'em_dia' else 'Pendente' }}</span></td>
+          <td>
+            <form method="post" action="{{ url_for('mensalidade', usuario_id=aluno.id) }}" class="d-flex flex-wrap gap-2">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <label class="visually-hidden" for="status-{{ aluno.id }}">Mensalidade de {{ aluno.nome }}</label>
+              <select class="form-select form-select-sm w-auto" name="mensalidade" id="status-{{ aluno.id }}">
+                <option value="em_dia" {% if aluno.mensalidade == 'em_dia' %}selected{% endif %}>Em dia</option>
+                <option value="pendente" {% if aluno.mensalidade == 'pendente' %}selected{% endif %}>Pendente</option>
+              </select>
+              <button class="btn btn-primary btn-sm" type="submit">Salvar</button>
+            </form>
+          </td>
+        </tr>
+      {% else %}<tr><td colspan="4" class="text-center py-4">Nenhum aluno cadastrado.</td></tr>{% endfor %}</tbody>
+    </table>
+  </div></div>
+{% endblock %}

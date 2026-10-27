@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% block title %}Entrar | Academia{% endblock %}
+{% block content %}
+  <div class="row justify-content-center">
+    <div class="col-md-7 col-lg-5">
+      <div class="card p-4 p-md-5">
+        <p class="eyebrow text-uppercase">Sua conta</p>
+        <h1 class="h2 fw-bold mb-3">Bem-vindo de volta</h1>
+        <p class="text-secondary">Alunos e recepção usam o mesmo acesso. Seu perfil define o painel.</p>
+        <form method="post" action="{{ url_for('login') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="mb-3">
+            <label class="form-label" for="email">E-mail</label>
+            <input class="form-control" type="email" name="email" id="email" autocomplete="username" maxlength="254" required>
+          </div>
+          <div class="mb-4">
+            <label class="form-label" for="senha">Senha</label>
+            <input class="form-control" type="password" name="senha" id="senha" autocomplete="current-password" required>
+          </div>
+          <button type="submit" class="btn btn-primary w-100">Entrar</button>
+        </form>
+        <p class="small text-secondary mt-4 mb-0">Precisa de cadastro ou ajuda com seu acesso? Procure a recepção.</p>
+      </div>
+    </div>
+  </div>
+{% endblock %}

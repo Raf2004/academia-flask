@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block title %}Minhas aulas | Academia{% endblock %}
+{% block content %}
+  <p class="eyebrow text-uppercase">Painel do aluno</p>
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div><h1 class="fw-bold">Olá, {{ usuario_atual.nome }}!</h1><p class="text-secondary mb-0">Organize suas próximas aulas por aqui.</p></div>
+    <a class="btn btn-primary" href="{{ url_for('index') }}">Ver grade e reservar</a>
+  </div>
+  {% if usuario_atual.mensalidade == 'em_dia' %}
+    <div class="alert alert-success">Mensalidade em dia. Você pode reservar novas aulas.</div>
+  {% else %}
+    <div class="alert alert-warning">Mensalidade pendente. Procure a recepção para reservar novas aulas. Você pode cancelar suas reservas existentes.</div>
+  {% endif %}
+  <h2 class="h4 my-4">Próximas aulas</h2>
+  <div class="row g-3">
+    {% for reserva in reservas %}
+      <div class="col-md-6 col-lg-4">
+        <article class="card p-4 h-100">
+          <span class="small text-secondary">{{ reserva.turma.inicio.strftime('%d/%m/%Y · %H:%M') }}</span>
+          <h3 class="h5 mt-2">{{ reserva.turma.modalidade }}</h3>
+          <p class="text-secondary">Prof. {{ reserva.turma.professor }}</p>
+          <form class="mt-auto" method="post" action="{{ url_for('cancelar', reserva_id=reserva.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-outline-danger btn-sm" type="submit">Cancelar reserva</button>
+          </form>
+        </article>
+      </div>
+    {% else %}
+      <div class="col-12"><div class="card p-5 text-center"><h3 class="h5">Sua agenda está livre</h3><p class="text-secondary mb-0">Escolha uma aula na grade para fazer sua primeira reserva.</p></div></div>
+    {% endfor %}
+  </div>
+{% endblock %}
