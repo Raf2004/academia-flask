@@ -1,58 +1,55 @@
 {% extends 'base.html' %}
 {% block content %}
-  <p class="eyebrow text-uppercase mb-2">Sua semana em movimento</p>
-  <h1 class="fw-bold">Grade de aulas</h1>
-  <p class="text-secondary mb-4">Escolha seu horário e confira as vagas. Entre na sua conta para reservar.</p>
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
-    <h2 class="h5 mb-0">{{ semana.strftime('%d/%m/%Y') }} a {{ fim_semana.strftime('%d/%m/%Y') }}</h2>
-    <div class="d-flex gap-2">
-      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('index', semana=anterior.isoformat()) }}">Semana anterior</a>
-      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('index') }}">Hoje</a>
-      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('index', semana=proxima.isoformat()) }}">Próxima semana</a>
-    </div>
+  <h1>Grade de aulas</h1>
+  <div class="barra">
+    <h2 id="periodo">{{ semana.strftime('%d/%m/%Y') }} a {{ fim_semana.strftime('%d/%m/%Y') }}</h2>
+    <nav class="acoes" aria-label="Escolha da semana">
+      <a class="botao secundario" href="{{ url_for('index', semana=anterior.isoformat()) }}">Semana anterior</a>
+      <a class="botao secundario" href="{{ url_for('index') }}">Semana atual</a>
+      <a class="botao secundario" href="{{ url_for('index', semana=proxima.isoformat()) }}">Próxima semana</a>
+    </nav>
   </div>
-  <div class="card overflow-hidden">
-    <div class="table-responsive">
-      <table class="table align-middle mb-0">
-        <caption class="px-3">Aulas e disponibilidade da semana selecionada.</caption>
-        <thead class="table-light"><tr><th scope="col">Aula</th><th scope="col">Data</th><th scope="col">Horário</th><th scope="col">Vagas livres</th><th scope="col">Reserva</th></tr></thead>
-        <tbody>
+  <div class="tabela" role="region" aria-labelledby="periodo" tabindex="0">
+    <table aria-labelledby="periodo">
+      <thead>
+        <tr><th scope="col">Aula</th><th scope="col">Data</th><th scope="col">Horário</th><th scope="col">Vagas livres</th><th scope="col">Reserva</th></tr>
+      </thead>
+      <tbody>
         {% for turma in turmas %}
           {% set livres = turma.capacidade - ocupacao.get(turma.id, 0) %}
           <tr>
-            <td><strong>{{ turma.modalidade }}</strong><div class="small text-secondary">Prof. {{ turma.professor }}</div></td>
+            <th scope="row">{{ turma.modalidade }}<small>Prof. {{ turma.professor }}</small></th>
             <td>{{ turma.inicio.strftime('%d/%m/%Y') }}</td>
-            <td class="text-nowrap">{{ turma.inicio.strftime('%H:%M') }} - {{ turma.fim.strftime('%H:%M') }}</td>
+            <td class="horario">{{ turma.inicio.strftime('%H:%M') }} às {{ turma.fim.strftime('%H:%M') }}</td>
             <td>{{ livres }} de {{ turma.capacidade }}</td>
             <td>
               {% if turma.inicio <= agora %}
-                <span class="text-secondary">Aula iniciada</span>
+                Aula iniciada
               {% elif turma.id in minhas %}
                 <form method="post" action="{{ url_for('cancelar', reserva_id=minhas[turma.id]) }}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                  <button type="submit" class="btn btn-outline-danger btn-sm">Cancelar reserva</button>
+                  <button class="secundario" type="submit">Cancelar reserva</button>
                 </form>
-              {% elif usuario_atual and usuario_atual.perfil == 'recepcao' %}
-                <span class="text-secondary">Acesso da recepção</span>
               {% elif livres <= 0 %}
-                <span class="badge text-bg-dark">Turma cheia</span>
+                <strong>Turma cheia</strong>
+              {% elif usuario_atual and usuario_atual.perfil == 'recepcao' %}
+                {{ ocupacao.get(turma.id, 0) }} confirmados
               {% elif usuario_atual and usuario_atual.mensalidade == 'pendente' %}
-                <span class="text-danger">Mensalidade pendente. Procure a recepção.</span>
+                <span class="pendente">Mensalidade pendente. Procure a recepção.</span>
               {% elif usuario_atual %}
                 <form method="post" action="{{ url_for('reservar', turma_id=turma.id) }}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                  <button type="submit" class="btn btn-primary btn-sm">Reservar vaga</button>
+                  <button type="submit">Reservar vaga</button>
                 </form>
               {% else %}
-                <a href="{{ url_for('login') }}" class="btn btn-outline-primary btn-sm">Entrar para reservar</a>
+                <a href="{{ url_for('login') }}">Entrar para reservar</a>
               {% endif %}
             </td>
           </tr>
         {% else %}
-          <tr><td colspan="5" class="text-center py-5 text-secondary">Nenhuma aula cadastrada nesta semana.</td></tr>
+          <tr><td colspan="5">Nenhuma aula cadastrada nesta semana.</td></tr>
         {% endfor %}
-        </tbody>
-      </table>
-    </div>
+      </tbody>
+    </table>
   </div>
 {% endblock %}
