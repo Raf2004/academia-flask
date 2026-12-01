@@ -1,0 +1,79 @@
+{% extends 'base.html' %}
+{% block title %}Meu perfil | Academia{% endblock %}
+{% block content %}
+  <h1>Meu perfil</h1>
+  <div class="grade-perfil">
+    <section class="cartao">
+      <h2>Dados cadastrais</h2>
+      <form class="campos" method="post" action="{{ url_for('perfil') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div>
+          <label for="nome">Nome completo</label>
+          <input type="text" name="nome" id="nome" value="{{ usuario_atual.nome }}" autocomplete="name" maxlength="120" required>
+        </div>
+        <div>
+          <label for="email">E-mail</label>
+          <input type="email" name="email" id="email" value="{{ usuario_atual.email }}" autocomplete="email" maxlength="254" required>
+        </div>
+        {% if usuario_atual.perfil == 'aluno' %}
+          <div>
+            <label for="telefone">Telefone</label>
+            <input type="tel" name="telefone" id="telefone" value="{{ usuario_atual.telefone or '' }}" autocomplete="tel" maxlength="30" placeholder="(35) 99999-0000">
+          </div>
+          <p class="nota">
+            <strong>Situação da mensalidade:</strong>
+            {{ 'Em dia' if usuario_atual.mensalidade == 'em_dia' else 'Pendente (procure a recepção)' }}
+          </p>
+        {% else %}
+          <div>
+            <label for="matricula">Matrícula funcional</label>
+            <input type="text" id="matricula" value="{{ usuario_atual.matricula_funcional or 'Não informada' }}" readonly>
+          </div>
+        {% endif %}
+        {% if usuario_atual.termos_aceitos_em %}
+          <p class="nota"><small>Termos de Uso (LGPD) aceitos em {{ usuario_atual.termos_aceitos_em.strftime('%d/%m/%Y às %H:%M') }}.</small></p>
+        {% elif usuario_atual.perfil == 'aluno' %}
+          <p class="nota"><small>Termos de Uso (LGPD): aceite ainda não registrado na recepção.</small></p>
+        {% endif %}
+        <button type="submit">Salvar alterações</button>
+      </form>
+    </section>
+
+    <section class="cartao">
+      <h2>Alterar senha</h2>
+      <form class="campos" method="post" action="{{ url_for('alterar_senha') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div>
+          <label for="senha_atual">Senha atual</label>
+          <input type="password" name="senha_atual" id="senha_atual" autocomplete="current-password" required>
+        </div>
+        <div>
+          <label for="nova_senha">Nova senha (mínimo 8 caracteres)</label>
+          <input type="password" name="nova_senha" id="nova_senha" autocomplete="new-password" minlength="8" required>
+        </div>
+        <div>
+          <label for="confirmar_senha">Confirmar nova senha</label>
+          <input type="password" name="confirmar_senha" id="confirmar_senha" autocomplete="new-password" minlength="8" required>
+        </div>
+        <button type="submit">Atualizar senha</button>
+      </form>
+    </section>
+  </div>
+
+  {% if usuario_atual.perfil == 'aluno' %}
+    <section class="cartao zona-perigo">
+      <h2>Privacidade e exclusão de conta (LGPD)</h2>
+      <p>Ao excluir sua conta, todos os seus dados cadastrais serão apagados permanentemente e suas reservas futuras serão canceladas, liberando as vagas imediatamente.</p>
+      <form class="campos" method="post" action="{{ url_for('excluir_conta') }}" data-confirmar="Tem certeza? Sua conta, seus dados cadastrais e todas as suas reservas serão excluídos permanentemente.">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div>
+          <label for="senha_exclusao">Confirme sua senha atual para excluir a conta</label>
+          <input type="password" name="senha_atual" id="senha_exclusao" autocomplete="current-password" required>
+        </div>
+        <div>
+          <button class="perigo" type="submit">Excluir minha conta permanentemente</button>
+        </div>
+      </form>
+    </section>
+  {% endif %}
+{% endblock %}

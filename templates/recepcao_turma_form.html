@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+{% block title %}{{ 'Editar turma' if turma else 'Nova turma' }} | Academia{% endblock %}
+{% block content %}
+  <section class="cartao login">
+    <h1>{{ 'Editar turma' if turma else 'Nova turma' }}</h1>
+    <form class="campos" method="post" action="{{ url_for('recepcao_turma_editar', turma_id=turma.id) if turma else url_for('recepcao_turma_nova') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div>
+        <label for="modalidade">Modalidade</label>
+        <input type="text" id="modalidade" name="modalidade" value="{{ dados.get('modalidade', '') }}" maxlength="80" required>
+      </div>
+      <div>
+        <label for="professor">Professor</label>
+        <input type="text" id="professor" name="professor" value="{{ dados.get('professor', '') }}" maxlength="120" required>
+      </div>
+      <div>
+        <label for="data">Data</label>
+        <input type="date" id="data" name="data" value="{{ dados.get('data', '') }}" required>
+      </div>
+      <div class="linha-dupla">
+        <div>
+          <label for="hora_inicio">Início</label>
+          <input type="time" id="hora_inicio" name="hora_inicio" value="{{ dados.get('hora_inicio', '') }}" required>
+        </div>
+        <div>
+          <label for="hora_fim">Término</label>
+          <input type="time" id="hora_fim" name="hora_fim" value="{{ dados.get('hora_fim', '') }}" required>
+        </div>
+      </div>
+      <div>
+        <label for="capacidade">Capacidade máxima de vagas</label>
+        <input type="number" id="capacidade" name="capacidade" value="{{ dados.get('capacidade', '10') }}" min="1" max="500" required>
+      </div>
+      <div class="acoes">
+        <button type="submit">{{ 'Salvar alterações' if turma else 'Criar turma' }}</button>
+        <a class="botao secundario" href="{{ url_for('recepcao_turmas') }}">Cancelar</a>
+      </div>
+    </form>
+  </section>
+{% endblock %}

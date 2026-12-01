@@ -15,6 +15,7 @@
       </div>
       <button type="submit">Entrar</button>
     </form>
-    <p class="nota">Para solicitar cadastro ou ajuda com o acesso, procure a recepção.</p>
+    <p class="nota">Ainda não tem conta? <a href="{{ url_for('cadastro') }}">Criar conta de aluno</a>.</p>
+    <p class="nota">Consulte os <a href="{{ url_for('termos') }}">Termos de Uso e Privacidade (LGPD)</a>.</p>
   </section>
 {% endblock %}

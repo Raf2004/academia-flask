@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+{% block title %}{{ 'Editar aluno' if aluno else 'Novo aluno' }} | Academia{% endblock %}
+{% block content %}
+  <section class="cartao login">
+    <h1>{{ 'Editar aluno' if aluno else 'Novo aluno' }}</h1>
+    <form class="campos" method="post" action="{{ url_for('recepcao_aluno_editar', usuario_id=aluno.id) if aluno else url_for('recepcao_aluno_novo') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div>
+        <label for="nome">Nome completo</label>
+        <input type="text" id="nome" name="nome" value="{{ dados.get('nome', '') }}" maxlength="120" required>
+      </div>
+      <div>
+        <label for="email">E-mail</label>
+        <input type="email" id="email" name="email" value="{{ dados.get('email', '') }}" maxlength="254" required>
+      </div>
+      <div>
+        <label for="telefone">Telefone (opcional)</label>
+        <input type="tel" id="telefone" name="telefone" value="{{ dados.get('telefone', '') }}" maxlength="30" placeholder="(35) 99999-0000">
+      </div>
+      <div>
+        <label for="mensalidade">Situação da mensalidade</label>
+        <select id="mensalidade" name="mensalidade">
+          <option value="em_dia" {% if dados.get('mensalidade') == 'em_dia' %}selected{% endif %}>Em dia</option>
+          <option value="pendente" {% if dados.get('mensalidade') == 'pendente' %}selected{% endif %}>Pendente</option>
+        </select>
+      </div>
+      {% if aluno %}
+        <div>
+          <label for="nova_senha">Redefinir senha (opcional, mínimo 8 caracteres)</label>
+          <input type="password" id="nova_senha" name="nova_senha" autocomplete="new-password" minlength="8">
+        </div>
+      {% else %}
+        <div>
+          <label for="senha">Senha inicial (mínimo 8 caracteres)</label>
+          <input type="password" id="senha" name="senha" autocomplete="new-password" minlength="8" required>
+        </div>
+        <label class="checkbox" for="termos">
+          <input type="checkbox" name="termos" id="termos" value="1" {% if dados.get('termos') %}checked{% endif %}>
+          <span>Aluno ciente e de acordo com os <a href="{{ url_for('termos') }}" target="_blank" rel="noopener">Termos de Uso e Privacidade (LGPD)</a>.</span>
+        </label>
+      {% endif %}
+      <div class="acoes">
+        <button type="submit">{{ 'Salvar alterações' if aluno else 'Cadastrar aluno' }}</button>
+        <a class="botao secundario" href="{{ url_for('recepcao') }}">Cancelar</a>
+      </div>
+    </form>
+  </section>
+{% endblock %}

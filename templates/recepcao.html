@@ -1,7 +1,13 @@
 {% extends 'base.html' %}
 {% block title %}Recepção | Academia{% endblock %}
 {% block content %}
-  <h1>Painel da recepção</h1>
+  <div class="barra">
+    <h1>Painel da recepção</h1>
+    <div class="acoes">
+      <a class="botao secundario" href="{{ url_for('recepcao_turmas') }}">Gerenciar turmas</a>
+      <a class="botao" href="{{ url_for('recepcao_aluno_novo') }}">Novo aluno</a>
+    </div>
+  </div>
   <div class="barra">
     <h2>Turmas de {{ dia.strftime('%d/%m/%Y') }}</h2>
     <form method="get" class="acoes consulta">
@@ -30,17 +36,20 @@
     {% endfor %}
   </div>
 
-  <h2 id="mensalidades">Mensalidades</h2>
+  <div class="barra">
+    <h2 id="mensalidades">Alunos e mensalidades</h2>
+    <a class="botao secundario" href="{{ url_for('recepcao_aluno_novo') }}">Cadastrar aluno</a>
+  </div>
   <div class="tabela" role="region" aria-labelledby="mensalidades" tabindex="0">
     <table aria-labelledby="mensalidades">
       <thead>
-        <tr><th scope="col">Aluno</th><th scope="col">E-mail</th><th scope="col">Situação</th><th scope="col">Atualizar</th></tr>
+        <tr><th scope="col">Aluno</th><th scope="col">Contato</th><th scope="col">Situação</th><th scope="col">Mensalidade</th><th scope="col">Cadastro</th></tr>
       </thead>
       <tbody>
         {% for aluno in alunos %}
           <tr>
             <th scope="row">{{ aluno.nome }}</th>
-            <td>{{ aluno.email }}</td>
+            <td>{{ aluno.email }}{% if aluno.telefone %}<small>{{ aluno.telefone }}</small>{% endif %}</td>
             <td>{{ 'Em dia' if aluno.mensalidade == 'em_dia' else 'Pendente' }}</td>
             <td>
               <form method="post" action="{{ url_for('mensalidade', usuario_id=aluno.id) }}" class="acoes">
@@ -52,9 +61,18 @@
                 <button type="submit">Salvar</button>
               </form>
             </td>
+            <td>
+              <div class="acoes">
+                <a class="botao secundario" href="{{ url_for('recepcao_aluno_editar', usuario_id=aluno.id) }}">Editar</a>
+                <form method="post" action="{{ url_for('recepcao_aluno_excluir', usuario_id=aluno.id) }}" data-confirmar="Excluir o aluno {{ aluno.nome }} e cancelar todas as suas reservas?">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button class="perigo" type="submit">Excluir</button>
+                </form>
+              </div>
+            </td>
           </tr>
         {% else %}
-          <tr><td colspan="4">Nenhum aluno cadastrado.</td></tr>
+          <tr><td colspan="5">Nenhum aluno cadastrado.</td></tr>
         {% endfor %}
       </tbody>
     </table>

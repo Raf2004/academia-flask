@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block title %}Criar conta | Academia{% endblock %}
+{% block content %}
+  <section class="cartao login">
+    <h1>Criar conta de aluno</h1>
+    <p>Após o cadastro, a recepção confirma o pagamento presencial da mensalidade para liberar suas reservas.</p>
+    <form class="campos" method="post" action="{{ url_for('cadastro') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div>
+        <label for="nome">Nome completo</label>
+        <input type="text" name="nome" id="nome" value="{{ dados.get('nome', '') }}" autocomplete="name" maxlength="120" required>
+      </div>
+      <div>
+        <label for="email">E-mail</label>
+        <input type="email" name="email" id="email" value="{{ dados.get('email', '') }}" autocomplete="email" maxlength="254" required>
+      </div>
+      <div>
+        <label for="telefone">Telefone (opcional)</label>
+        <input type="tel" name="telefone" id="telefone" value="{{ dados.get('telefone', '') }}" autocomplete="tel" maxlength="30" placeholder="(35) 99999-0000">
+      </div>
+      <div>
+        <label for="senha">Senha (mínimo 8 caracteres)</label>
+        <input type="password" name="senha" id="senha" autocomplete="new-password" minlength="8" required>
+      </div>
+      <div>
+        <label for="confirmar_senha">Confirmar senha</label>
+        <input type="password" name="confirmar_senha" id="confirmar_senha" autocomplete="new-password" minlength="8" required>
+      </div>
+      <label class="checkbox" for="termos">
+        <input type="checkbox" name="termos" id="termos" value="1" required>
+        <span>Li e aceito os <a href="{{ url_for('termos') }}" target="_blank" rel="noopener">Termos de Uso e Política de Privacidade (LGPD)</a>.</span>
+      </label>
+      <button type="submit">Cadastrar</button>
+    </form>
+    <p class="nota">Já tem conta? <a href="{{ url_for('login') }}">Entrar</a>.</p>
+  </section>
+{% endblock %}

@@ -19,7 +19,15 @@ class Usuario(db.Model):
     senha_hash = db.Column(db.String(256), nullable=False)
     perfil = db.Column(db.String(20), nullable=False, default="aluno")
     mensalidade = db.Column(db.String(20), nullable=False, default="pendente")
-    reservas = db.relationship("Reserva", back_populates="usuario")
+    telefone = db.Column(db.String(30), nullable=True)
+    matricula_funcional = db.Column(db.String(40), unique=True, nullable=True)
+    termos_aceitos_em = db.Column(db.DateTime, nullable=True)
+    reservas = db.relationship(
+        "Reserva",
+        back_populates="usuario",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
 
     def definir_senha(self, senha):
         self.senha_hash = generate_password_hash(senha)
@@ -42,7 +50,12 @@ class Turma(db.Model):
     inicio = db.Column(db.DateTime, nullable=False, index=True)
     fim = db.Column(db.DateTime, nullable=False)
     capacidade = db.Column(db.Integer, nullable=False)
-    reservas = db.relationship("Reserva", back_populates="turma")
+    reservas = db.relationship(
+        "Reserva",
+        back_populates="turma",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
 
 
 class Reserva(db.Model):
@@ -53,8 +66,12 @@ class Reserva(db.Model):
     )
 
     id = db.Column(db.Integer, primary_key=True)
-    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id"), nullable=False)
-    turma_id = db.Column(db.Integer, db.ForeignKey("turmas.id"), nullable=False)
+    usuario_id = db.Column(
+        db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE"), nullable=False
+    )
+    turma_id = db.Column(
+        db.Integer, db.ForeignKey("turmas.id", ondelete="CASCADE"), nullable=False
+    )
     criada_em = db.Column(db.DateTime, nullable=False)
     ativa = db.Column(db.Boolean, nullable=False, default=True)
     usuario = db.relationship("Usuario", back_populates="reservas")

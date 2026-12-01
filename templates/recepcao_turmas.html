@@ -1,0 +1,55 @@
+{% extends 'base.html' %}
+{% block title %}Gerenciar turmas | Academia{% endblock %}
+{% block content %}
+  <div class="barra">
+    <h1>Gerenciar turmas</h1>
+    <div class="acoes">
+      <a class="botao secundario" href="{{ url_for('recepcao') }}">Painel do dia</a>
+      <a class="botao" href="{{ url_for('recepcao_turma_nova') }}">Nova turma</a>
+    </div>
+  </div>
+  <nav class="acoes barra" aria-label="Filtrar turmas por período">
+    <div class="acoes">
+      <a class="botao {% if filtro != 'futuras' %}secundario{% endif %}" href="{{ url_for('recepcao_turmas', filtro='futuras') }}" {% if filtro == 'futuras' %}aria-current="page"{% endif %}>Próximas (a partir de hoje)</a>
+      <a class="botao {% if filtro != 'todas' %}secundario{% endif %}" href="{{ url_for('recepcao_turmas', filtro='todas') }}" {% if filtro == 'todas' %}aria-current="page"{% endif %}>Todas</a>
+      <a class="botao {% if filtro != 'passadas' %}secundario{% endif %}" href="{{ url_for('recepcao_turmas', filtro='passadas') }}" {% if filtro == 'passadas' %}aria-current="page"{% endif %}>Passadas</a>
+    </div>
+  </nav>
+  <div class="tabela" role="region" aria-label="Lista de turmas" tabindex="0">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Modalidade</th>
+          <th scope="col">Professor</th>
+          <th scope="col">Data</th>
+          <th scope="col">Horário</th>
+          <th scope="col">Ocupação</th>
+          <th scope="col">Ações</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for turma in turmas %}
+          {% set confirmados = ocupacao.get(turma.id, 0) %}
+          <tr>
+            <th scope="row">{{ turma.modalidade }}</th>
+            <td>{{ turma.professor }}</td>
+            <td>{{ turma.inicio.strftime('%d/%m/%Y') }}</td>
+            <td class="horario">{{ turma.inicio.strftime('%H:%M') }} às {{ turma.fim.strftime('%H:%M') }}</td>
+            <td>{{ confirmados }} / {{ turma.capacidade }}</td>
+            <td>
+              <div class="acoes">
+                <a class="botao secundario" href="{{ url_for('recepcao_turma_editar', turma_id=turma.id) }}">Editar</a>
+                <form method="post" action="{{ url_for('recepcao_turma_excluir', turma_id=turma.id) }}" data-confirmar="Excluir a turma {{ turma.modalidade }} de {{ turma.inicio.strftime('%d/%m/%Y às %H:%M') }}?">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button class="perigo" type="submit">Excluir</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="6">Nenhuma turma cadastrada.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endblock %}

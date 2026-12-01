@@ -34,6 +34,87 @@ class RegraNegocio(Exception):
     pass
 
 
+def normalizar_email(valor):
+    email = (valor or "").strip().lower()
+    if not email or len(email) > 254 or "@" not in email or "." not in email.split("@", 1)[1]:
+        return None
+    return email
+
+
+def validar_dados_usuario(form, incluir_telefone=True, senha_campo=None, confirmar_senha=False):
+    nome = form.get("nome", "").strip()
+    email_raw = form.get("email", "").strip()
+    telefone = form.get("telefone", "").strip() if incluir_telefone else ""
+    dados = {"nome": nome, "email": email_raw}
+    if incluir_telefone:
+        dados["telefone"] = telefone
+
+    email = normalizar_email(email_raw)
+    if not nome or len(nome) > 120:
+        return None, dados, "Informe seu nome completo (até 120 caracteres)."
+    if not email:
+        return None, dados, "Informe um e-mail válido."
+    if incluir_telefone and len(telefone) > 30:
+        return None, dados, "Telefone deve ter no máximo 30 caracteres."
+
+    limpos = {"nome": nome, "email": email, "telefone": telefone or None}
+    if senha_campo is not None:
+        senha = form.get(senha_campo, "")
+        obrigatoria = senha_campo == "senha"
+        if (obrigatoria or senha) and len(senha) < 8:
+            msg = "A senha deve ter pelo menos 8 caracteres." if obrigatoria else "A nova senha deve ter pelo menos 8 caracteres."
+            return None, dados, msg
+        if confirmar_senha and senha != form.get("confirmar_senha", ""):
+            return None, dados, "A confirmação de senha não confere."
+        limpos["senha"] = senha
+
+    return limpos, dados, None
+
+
+def iniciar_sessao(usuario):
+    session.clear()
+    session.permanent = True
+    session["usuario_id"] = usuario.id
+    session["ultima_atividade"] = datetime.now(timezone.utc).timestamp()
+
+
+def parsear_formulario_turma(form):
+    modalidade = form.get("modalidade", "").strip()
+    professor = form.get("professor", "").strip()
+    data_str = form.get("data", "").strip()
+    hora_inicio_str = form.get("hora_inicio", "").strip()
+    hora_fim_str = form.get("hora_fim", "").strip()
+    cap_str = form.get("capacidade", "").strip()
+    bruto = {
+        "modalidade": modalidade, "professor": professor, "data": data_str,
+        "hora_inicio": hora_inicio_str, "hora_fim": hora_fim_str, "capacidade": cap_str,
+    }
+    if not modalidade or len(modalidade) > 80:
+        return None, bruto, "Informe a modalidade (até 80 caracteres)."
+    if not professor or len(professor) > 120:
+        return None, bruto, "Informe o nome do professor (até 120 caracteres)."
+    try:
+        dia = date.fromisoformat(data_str)
+        h_ini = time.fromisoformat(hora_inicio_str)
+        h_fim = time.fromisoformat(hora_fim_str)
+    except ValueError:
+        return None, bruto, "Informe data e horários válidos."
+    inicio = datetime.combine(dia, h_ini)
+    fim = datetime.combine(dia, h_fim)
+    if fim <= inicio:
+        return None, bruto, "O horário de término deve ser posterior ao início."
+    try:
+        capacidade = int(cap_str)
+    except ValueError:
+        return None, bruto, "Informe uma capacidade numérica válida."
+    if capacidade < 1 or capacidade > 500:
+        return None, bruto, "A capacidade deve ser entre 1 e 500 vagas."
+    return {
+        "modalidade": modalidade, "professor": professor,
+        "inicio": inicio, "fim": fim, "capacidade": capacidade,
+    }, bruto, None
+
+
 @contextmanager
 def transacao_escrita():
     db.session.rollback()
@@ -44,6 +125,16 @@ def transacao_escrita():
     except Exception:
         db.session.rollback()
         raise
+
+
+def autenticado(view):
+    @wraps(view)
+    def verificar(*args, **kwargs):
+        if g.usuario is None:
+            flash("Faça login para continuar.", "warning")
+            return redirect(url_for("login"))
+        return view(*args, **kwargs)
+    return verificar
 
 
 def acesso(perfil):
@@ -107,7 +198,7 @@ def create_app(test_config=None):
                 else:
                     session["ultima_atividade"] = instante
 
-        publica = request.endpoint == "login"
+        publica = request.endpoint in {"login", "cadastro"}
         if request.method == "POST" and (g.usuario is not None or publica):
             esperado = session.get("csrf_token", "")
             recebido = request.form.get("csrf_token", "")
@@ -155,6 +246,53 @@ def create_app(test_config=None):
             agora=agora(),
         )
 
+    @app.get("/termos")
+    def termos():
+        return render_template("termos.html")
+
+    @app.route("/cadastro", methods=["GET", "POST"])
+    def cadastro():
+        if g.usuario:
+            return redirect(url_for("aluno" if g.usuario.perfil == "aluno" else "recepcao"))
+        dados = {}
+        if request.method == "POST":
+            limpos, dados, erro = validar_dados_usuario(
+                request.form, senha_campo="senha", confirmar_senha=True
+            )
+            if erro:
+                flash(erro, "warning")
+                return render_template("cadastro.html", dados=dados), 400
+            if request.form.get("termos") != "1":
+                flash("Você precisa aceitar os Termos de Uso e Privacidade (LGPD) para criar sua conta.", "warning")
+                return render_template("cadastro.html", dados=dados), 400
+
+            try:
+                with transacao_escrita():
+                    if db.session.scalar(select(Usuario).where(Usuario.email == limpos["email"])):
+                        raise IntegrityError("email duplicado", {}, None)
+                    usuario = Usuario(
+                        nome=limpos["nome"],
+                        email=limpos["email"],
+                        perfil="aluno",
+                        mensalidade="pendente",
+                        telefone=limpos["telefone"],
+                        termos_aceitos_em=agora(),
+                    )
+                    usuario.definir_senha(limpos["senha"])
+                    db.session.add(usuario)
+                    db.session.flush()
+                    usuario_id = usuario.id
+                iniciar_sessao(db.session.get(Usuario, usuario_id))
+                flash("Cadastro realizado! Procure a recepção para ativar sua mensalidade.", "success")
+                return redirect(url_for("aluno"))
+            except IntegrityError:
+                flash("Este e-mail já está cadastrado.", "warning")
+                return render_template("cadastro.html", dados=dados), 409
+            except OperationalError:
+                flash("Banco ocupado no momento. Tente novamente em alguns segundos.", "warning")
+                return render_template("cadastro.html", dados=dados), 503
+        return render_template("cadastro.html", dados=dados)
+
     @app.route("/login", methods=["GET", "POST"])
     def login():
         if g.usuario:
@@ -164,10 +302,7 @@ def create_app(test_config=None):
             senha = request.form.get("senha", "")
             usuario = db.session.scalar(select(Usuario).where(Usuario.email == email))
             if usuario and usuario.verificar_senha(senha):
-                session.clear()
-                session.permanent = True
-                session["usuario_id"] = usuario.id
-                session["ultima_atividade"] = datetime.now(timezone.utc).timestamp()
+                iniciar_sessao(usuario)
                 flash("Login realizado com sucesso.", "success")
                 return redirect(url_for("aluno" if usuario.perfil == "aluno" else "recepcao"))
             flash("E-mail ou senha inválidos.", "danger")
@@ -179,6 +314,95 @@ def create_app(test_config=None):
         session.clear()
         flash("Você saiu da sua conta.", "info")
         return redirect(url_for("index"))
+
+    @app.route("/perfil", methods=["GET", "POST"])
+    @autenticado
+    def perfil():
+        usuario_id = g.usuario.id
+        if request.method == "POST":
+            limpos, _, erro = validar_dados_usuario(
+                request.form, incluir_telefone=(g.usuario.perfil == "aluno")
+            )
+            if erro:
+                flash(erro, "warning")
+                return render_template("perfil.html"), 400
+
+            try:
+                with transacao_escrita():
+                    conflito = db.session.scalar(
+                        select(Usuario).where(Usuario.email == limpos["email"], Usuario.id != usuario_id)
+                    )
+                    if conflito is not None:
+                        raise IntegrityError("email duplicado", {}, None)
+                    usuario = db.session.get(Usuario, usuario_id)
+                    usuario.nome = limpos["nome"]
+                    usuario.email = limpos["email"]
+                    if usuario.perfil == "aluno":
+                        usuario.telefone = limpos["telefone"]
+                g.usuario = db.session.get(Usuario, usuario_id)
+                flash("Dados atualizados com sucesso.", "success")
+                return redirect(url_for("perfil"))
+            except IntegrityError:
+                g.usuario = db.session.get(Usuario, usuario_id)
+                flash("Este e-mail já está em uso por outra conta.", "warning")
+                return render_template("perfil.html"), 409
+            except OperationalError:
+                g.usuario = db.session.get(Usuario, usuario_id)
+                flash("Banco ocupado no momento. Tente novamente em alguns segundos.", "warning")
+                return render_template("perfil.html"), 503
+        return render_template("perfil.html")
+
+    @app.post("/perfil/senha")
+    @autenticado
+    def alterar_senha():
+        usuario_id = g.usuario.id
+        senha_atual = request.form.get("senha_atual", "")
+        nova_senha = request.form.get("nova_senha", "")
+        confirmar = request.form.get("confirmar_senha", "")
+
+        if not g.usuario.verificar_senha(senha_atual):
+            flash("Senha atual incorreta.", "danger")
+            return render_template("perfil.html"), 400
+        if len(nova_senha) < 8:
+            flash("A nova senha deve ter pelo menos 8 caracteres.", "warning")
+            return render_template("perfil.html"), 400
+        if nova_senha != confirmar:
+            flash("A confirmação da nova senha não confere.", "warning")
+            return render_template("perfil.html"), 400
+
+        try:
+            with transacao_escrita():
+                usuario = db.session.get(Usuario, usuario_id)
+                usuario.definir_senha(nova_senha)
+            g.usuario = db.session.get(Usuario, usuario_id)
+            flash("Senha atualizada com sucesso.", "success")
+            return redirect(url_for("perfil"))
+        except OperationalError:
+            g.usuario = db.session.get(Usuario, usuario_id)
+            flash("Banco ocupado no momento. Tente novamente em alguns segundos.", "warning")
+            return render_template("perfil.html"), 503
+
+    @app.post("/perfil/excluir")
+    @acesso("aluno")
+    def excluir_conta():
+        usuario_id = g.usuario.id
+        senha_atual = request.form.get("senha_atual", "")
+        if not g.usuario.verificar_senha(senha_atual):
+            flash("Informe sua senha atual corretamente para excluir a conta.", "danger")
+            return render_template("perfil.html"), 400
+        try:
+            with transacao_escrita():
+                usuario = db.session.get(Usuario, usuario_id)
+                if usuario is not None:
+                    db.session.delete(usuario)
+            session.clear()
+            g.usuario = None
+            flash("Sua conta e seus dados cadastrais foram excluídos permanentemente.", "info")
+            return redirect(url_for("index"))
+        except OperationalError:
+            g.usuario = db.session.get(Usuario, usuario_id)
+            flash("Banco ocupado no momento. Tente novamente em alguns segundos.", "warning")
+            return render_template("perfil.html"), 503
 
     @app.get("/aluno")
     @acesso("aluno")
@@ -284,6 +508,240 @@ def create_app(test_config=None):
                     abort(400, description="Selecione um aluno.")
                 usuario.mensalidade = status
             flash("Situação da mensalidade atualizada.", "success")
+        except OperationalError:
+            flash("Banco ocupado no momento. Tente novamente em alguns segundos.", "warning")
+        return redirect(url_for("recepcao"))
+
+    @app.get("/recepcao/turmas")
+    @acesso("recepcao")
+    def recepcao_turmas():
+        filtro = request.args.get("filtro", "futuras")
+        if filtro not in {"futuras", "todas", "passadas"}:
+            abort(400, description="Filtro de turmas inválido.")
+        inicio_hoje = datetime.combine(agora().date(), time.min)
+        consulta = select(Turma)
+        if filtro == "futuras":
+            consulta = consulta.where(Turma.inicio >= inicio_hoje).order_by(Turma.inicio, Turma.modalidade)
+        elif filtro == "passadas":
+            consulta = consulta.where(Turma.inicio < inicio_hoje).order_by(Turma.inicio.desc(), Turma.modalidade)
+        else:
+            consulta = consulta.order_by(Turma.inicio, Turma.modalidade)
+        turmas = db.session.scalars(consulta).all()
+        ocupacao = dict(db.session.execute(
+            select(Reserva.turma_id, func.count(Reserva.id))
+            .where(Reserva.ativa.is_(True)).group_by(Reserva.turma_id)
+        ).all())
+        return render_template("recepcao_turmas.html", turmas=turmas, ocupacao=ocupacao, filtro=filtro)
+
+    @app.route("/recepcao/turmas/nova", methods=["GET", "POST"])
+    @acesso("recepcao")
+    def recepcao_turma_nova():
+        dados = {
+            "modalidade": "", "professor": "",
+            "data": agora().date().isoformat(),
+            "hora_inicio": "08:00", "hora_fim": "09:00", "capacidade": "10",
+        }
+        if request.method == "POST":
+            limpos, bruto, erro = parsear_formulario_turma(request.form)
+            dados = bruto
+            if erro:
+                flash(erro, "warning")
+                return render_template("recepcao_turma_form.html", turma=None, dados=dados), 400
+            try:
+                with transacao_escrita():
+                    existente = db.session.scalar(select(Turma).where(
+                        Turma.modalidade == limpos["modalidade"],
+                        Turma.inicio == limpos["inicio"],
+                    ))
+                    if existente is not None:
+                        raise IntegrityError("turma duplicada", {}, None)
+                    db.session.add(Turma(**limpos))
+                flash("Turma criada com sucesso.", "success")
+                return redirect(url_for("recepcao_turmas"))
+            except IntegrityError:
+                flash("Já existe uma turma dessa modalidade neste mesmo dia e horário.", "warning")
+                return render_template("recepcao_turma_form.html", turma=None, dados=dados), 409
+            except OperationalError:
+                flash("Banco ocupado no momento. Tente novamente em alguns segundos.", "warning")
+                return render_template("recepcao_turma_form.html", turma=None, dados=dados), 503
+        return render_template("recepcao_turma_form.html", turma=None, dados=dados)
+
+    @app.route("/recepcao/turmas/<int:turma_id>/editar", methods=["GET", "POST"])
+    @acesso("recepcao")
+    def recepcao_turma_editar(turma_id):
+        turma = db.get_or_404(Turma, turma_id)
+        dados = {
+            "modalidade": turma.modalidade,
+            "professor": turma.professor,
+            "data": turma.inicio.date().isoformat(),
+            "hora_inicio": turma.inicio.strftime("%H:%M"),
+            "hora_fim": turma.fim.strftime("%H:%M"),
+            "capacidade": str(turma.capacidade),
+        }
+        if request.method == "POST":
+            limpos, bruto, erro = parsear_formulario_turma(request.form)
+            dados = bruto
+            if erro:
+                flash(erro, "warning")
+                return render_template("recepcao_turma_form.html", turma=turma, dados=dados), 400
+            try:
+                with transacao_escrita():
+                    turma_db = db.get_or_404(Turma, turma_id)
+                    ocupadas = db.session.scalar(select(func.count(Reserva.id)).where(
+                        Reserva.turma_id == turma_id, Reserva.ativa.is_(True)
+                    ))
+                    if limpos["capacidade"] < ocupadas:
+                        raise RegraNegocio(
+                            f"Não é possível reduzir a capacidade abaixo das {ocupadas} reservas ativas."
+                        )
+                    conflito = db.session.scalar(select(Turma).where(
+                        Turma.modalidade == limpos["modalidade"],
+                        Turma.inicio == limpos["inicio"],
+                        Turma.id != turma_id,
+                    ))
+                    if conflito is not None:
+                        raise IntegrityError("turma duplicada", {}, None)
+                    turma_db.modalidade = limpos["modalidade"]
+                    turma_db.professor = limpos["professor"]
+                    turma_db.inicio = limpos["inicio"]
+                    turma_db.fim = limpos["fim"]
+                    turma_db.capacidade = limpos["capacidade"]
+                flash("Turma atualizada com sucesso.", "success")
+                return redirect(url_for("recepcao_turmas"))
+            except RegraNegocio as erro_negocio:
+                turma = db.session.get(Turma, turma_id)
+                flash(str(erro_negocio), "warning")
+                return render_template("recepcao_turma_form.html", turma=turma, dados=dados), 400
+            except IntegrityError:
+                turma = db.session.get(Turma, turma_id)
+                flash("Já existe outra turma dessa modalidade neste mesmo dia e horário.", "warning")
+                return render_template("recepcao_turma_form.html", turma=turma, dados=dados), 409
+            except OperationalError:
+                turma = db.session.get(Turma, turma_id)
+                flash("Banco ocupado no momento. Tente novamente em alguns segundos.", "warning")
+                return render_template("recepcao_turma_form.html", turma=turma, dados=dados), 503
+        return render_template("recepcao_turma_form.html", turma=turma, dados=dados)
+
+    @app.post("/recepcao/turmas/<int:turma_id>/excluir")
+    @acesso("recepcao")
+    def recepcao_turma_excluir(turma_id):
+        try:
+            with transacao_escrita():
+                turma = db.get_or_404(Turma, turma_id)
+                ocupadas = db.session.scalar(select(func.count(Reserva.id)).where(
+                    Reserva.turma_id == turma_id, Reserva.ativa.is_(True)
+                ))
+                if ocupadas > 0:
+                    raise RegraNegocio("Não é possível excluir uma turma com reservas ativas.")
+                db.session.delete(turma)
+            flash("Turma excluída com sucesso.", "success")
+        except RegraNegocio as erro:
+            flash(str(erro), "warning")
+        except OperationalError:
+            flash("Banco ocupado no momento. Tente novamente em alguns segundos.", "warning")
+        return redirect(url_for("recepcao_turmas"))
+
+    @app.route("/recepcao/alunos/novo", methods=["GET", "POST"])
+    @acesso("recepcao")
+    def recepcao_aluno_novo():
+        dados = {"nome": "", "email": "", "telefone": "", "mensalidade": "em_dia"}
+        if request.method == "POST":
+            status = request.form.get("mensalidade", "pendente")
+            termos_ok = request.form.get("termos") == "1"
+            limpos, dados, erro = validar_dados_usuario(request.form, senha_campo="senha")
+            dados.update({"mensalidade": status, "termos": termos_ok})
+            if erro:
+                flash(erro, "warning")
+                return render_template("recepcao_aluno_form.html", aluno=None, dados=dados), 400
+            if status not in {"em_dia", "pendente"}:
+                flash("Situação de mensalidade inválida.", "warning")
+                return render_template("recepcao_aluno_form.html", aluno=None, dados=dados), 400
+
+            try:
+                with transacao_escrita():
+                    if db.session.scalar(select(Usuario).where(Usuario.email == limpos["email"])):
+                        raise IntegrityError("email duplicado", {}, None)
+                    aluno = Usuario(
+                        nome=limpos["nome"],
+                        email=limpos["email"],
+                        perfil="aluno",
+                        mensalidade=status,
+                        telefone=limpos["telefone"],
+                        termos_aceitos_em=agora() if termos_ok else None,
+                    )
+                    aluno.definir_senha(limpos["senha"])
+                    db.session.add(aluno)
+                flash("Aluno cadastrado com sucesso.", "success")
+                return redirect(url_for("recepcao"))
+            except IntegrityError:
+                flash("Este e-mail já está cadastrado.", "warning")
+                return render_template("recepcao_aluno_form.html", aluno=None, dados=dados), 409
+            except OperationalError:
+                flash("Banco ocupado no momento. Tente novamente em alguns segundos.", "warning")
+                return render_template("recepcao_aluno_form.html", aluno=None, dados=dados), 503
+        return render_template("recepcao_aluno_form.html", aluno=None, dados=dados)
+
+    @app.route("/recepcao/alunos/<int:usuario_id>/editar", methods=["GET", "POST"])
+    @acesso("recepcao")
+    def recepcao_aluno_editar(usuario_id):
+        aluno = db.get_or_404(Usuario, usuario_id)
+        if aluno.perfil != "aluno":
+            abort(400, description="Selecione um aluno.")
+        dados = {
+            "nome": aluno.nome,
+            "email": aluno.email,
+            "telefone": aluno.telefone or "",
+            "mensalidade": aluno.mensalidade,
+        }
+        if request.method == "POST":
+            status = request.form.get("mensalidade", "pendente")
+            limpos, dados, erro = validar_dados_usuario(request.form, senha_campo="nova_senha")
+            dados["mensalidade"] = status
+            if erro:
+                flash(erro, "warning")
+                return render_template("recepcao_aluno_form.html", aluno=aluno, dados=dados), 400
+            if status not in {"em_dia", "pendente"}:
+                flash("Situação de mensalidade inválida.", "warning")
+                return render_template("recepcao_aluno_form.html", aluno=aluno, dados=dados), 400
+
+            try:
+                with transacao_escrita():
+                    aluno_db = db.get_or_404(Usuario, usuario_id)
+                    if aluno_db.perfil != "aluno":
+                        abort(400, description="Selecione um aluno.")
+                    conflito = db.session.scalar(select(Usuario).where(
+                        Usuario.email == limpos["email"], Usuario.id != usuario_id
+                    ))
+                    if conflito is not None:
+                        raise IntegrityError("email duplicado", {}, None)
+                    aluno_db.nome = limpos["nome"]
+                    aluno_db.email = limpos["email"]
+                    aluno_db.telefone = limpos["telefone"]
+                    aluno_db.mensalidade = status
+                    if limpos["senha"]:
+                        aluno_db.definir_senha(limpos["senha"])
+                flash("Dados do aluno atualizados.", "success")
+                return redirect(url_for("recepcao"))
+            except IntegrityError:
+                aluno = db.session.get(Usuario, usuario_id)
+                flash("Este e-mail já está em uso por outra conta.", "warning")
+                return render_template("recepcao_aluno_form.html", aluno=aluno, dados=dados), 409
+            except OperationalError:
+                aluno = db.session.get(Usuario, usuario_id)
+                flash("Banco ocupado no momento. Tente novamente em alguns segundos.", "warning")
+                return render_template("recepcao_aluno_form.html", aluno=aluno, dados=dados), 503
+        return render_template("recepcao_aluno_form.html", aluno=aluno, dados=dados)
+
+    @app.post("/recepcao/alunos/<int:usuario_id>/excluir")
+    @acesso("recepcao")
+    def recepcao_aluno_excluir(usuario_id):
+        try:
+            with transacao_escrita():
+                aluno = db.get_or_404(Usuario, usuario_id)
+                if aluno.perfil != "aluno":
+                    abort(400, description="Selecione um aluno.")
+                db.session.delete(aluno)
+            flash("Aluno excluído com sucesso. Eventuais vagas reservadas foram liberadas.", "success")
         except OperationalError:
             flash("Banco ocupado no momento. Tente novamente em alguns segundos.", "warning")
         return redirect(url_for("recepcao"))

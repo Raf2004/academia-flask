@@ -10,23 +10,32 @@ def popular(app):
     with app.app_context():
         db.create_all()
         contas = [
-            ("Ana Aluna", "aluno@academia.test", "Aluno123!", "aluno", "em_dia"),
-            ("Bruno Aluno", "pendente@academia.test", "Aluno123!", "aluno", "pendente"),
-            ("Carla Aluna", "carla@academia.test", "Aluno123!", "aluno", "em_dia"),
-            ("Equipe da Recepção", "recepcao@academia.test", "Recepcao123!", "recepcao", "em_dia"),
+            ("Ana Aluna", "aluno@academia.test", "Aluno123!", "aluno", "em_dia", "(35) 99100-0001", None),
+            ("Bruno Aluno", "pendente@academia.test", "Aluno123!", "aluno", "pendente", "(35) 99100-0002", None),
+            ("Carla Aluna", "carla@academia.test", "Aluno123!", "aluno", "em_dia", "(35) 99100-0003", None),
+            ("Equipe da Recepção", "recepcao@academia.test", "Recepcao123!", "recepcao", "em_dia", None, "REC-001"),
         ]
         usuarios = {}
-        for nome, email, senha, perfil, status in contas:
+        instante = agora()
+        for nome, email, senha, perfil, status, telefone, matricula in contas:
             usuario = db.session.scalar(select(Usuario).where(Usuario.email == email))
             if usuario is None:
-                usuario = Usuario(nome=nome, email=email, perfil=perfil, mensalidade=status)
+                usuario = Usuario(
+                    nome=nome,
+                    email=email,
+                    perfil=perfil,
+                    mensalidade=status,
+                    telefone=telefone,
+                    matricula_funcional=matricula,
+                    termos_aceitos_em=instante,
+                )
                 usuario.definir_senha(senha)
                 db.session.add(usuario)
             usuarios[email] = usuario
         db.session.flush()
 
         atuais = []
-        hoje = agora().date()
+        hoje = instante.date()
         horarios = [("Pilates", "Marina", 8, 4),
                     ("Funcional", "Pedro", 18, 8),
                     ("Alongamento", "Lúcia", 20, 1)]

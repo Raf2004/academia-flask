@@ -18,12 +18,15 @@
             <a href="{{ url_for('aluno') }}" {% if request.endpoint == 'aluno' %}aria-current="page"{% endif %}>Minhas aulas</a>
           {% else %}
             <a href="{{ url_for('recepcao') }}" {% if request.endpoint == 'recepcao' %}aria-current="page"{% endif %}>Recepção</a>
+            <a href="{{ url_for('recepcao_turmas') }}" {% if request.endpoint and request.endpoint.startswith('recepcao_turma') %}aria-current="page"{% endif %}>Turmas</a>
           {% endif %}
+          <a href="{{ url_for('perfil') }}" {% if request.endpoint == 'perfil' %}aria-current="page"{% endif %}>Meu perfil</a>
           <form method="post" action="{{ url_for('logout') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button class="secundario" type="submit">Sair</button>
           </form>
         {% else %}
+          <a href="{{ url_for('cadastro') }}" {% if request.endpoint == 'cadastro' %}aria-current="page"{% endif %}>Cadastrar</a>
           <a class="botao" href="{{ url_for('login') }}">Entrar</a>
         {% endif %}
       </div>
@@ -36,5 +39,15 @@
     {% endfor %}
     {% block content %}{% endblock %}
   </main>
+  <footer class="largura rodape">
+    <a href="{{ url_for('termos') }}">Termos de Uso e Privacidade (LGPD)</a>
+  </footer>
+  <script>
+    for (const form of document.querySelectorAll('form[data-confirmar]')) {
+      form.addEventListener('submit', (e) => {
+        if (!confirm(form.dataset.confirmar)) e.preventDefault();
+      });
+    }
+  </script>
 </body>
 </html>
