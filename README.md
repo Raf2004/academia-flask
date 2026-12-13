@@ -21,3 +21,41 @@ O projeto é um sistema web simples para organizar as aulas coletivas de uma aca
 ## Testes
 
 Os testes ficam em `tests/test_app.py` e foram feitos para rodar tanto com `pytest` quanto com `unittest`. Ao todo são 34 testes usando bancos SQLite temporários separados, cobrindo os cenários planejados no documento: reserva e cancelamento, mensalidade pendente, turma lotada, disputa simultânea pela última vaga com duas threads, expiração de sessão, bloqueio de rotas por perfil, checagem de hash de senha, tempo de resposta, termos e exclusão de conta (LGPD) e o CRUD de turmas e alunos. Todos os 34 testes passaram sem falhas.
+
+## Como rodar
+
+É necessário ter Python 3.10 ou superior instalado. Abra o terminal na pasta onde está o arquivo `app.py`.
+
+### Windows (PowerShell)
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe seed.py
+.\.venv\Scripts\python.exe app.py
+```
+
+Se o comando `python` não for reconhecido no Windows, use `py -3 -m venv .venv` no primeiro passo.
+
+Para rodar os testes no Windows:
+
+```powershell
+.\.venv\Scripts\pytest.exe -v
+```
+
+### Linux ou macOS
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python seed.py
+.venv/bin/python app.py
+```
+
+Para rodar os testes no Linux ou macOS:
+
+```bash
+.venv/bin/pytest -v
+```
+
+Depois de iniciar o servidor, abra http://127.0.0.1:5000 no navegador.
