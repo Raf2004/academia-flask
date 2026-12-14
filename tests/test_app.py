@@ -40,7 +40,7 @@ class AcademiaTest(unittest.TestCase):
                 )
                 usuario.definir_senha("Senha123!")
                 db.session.add(usuario)
-            inicio = agora() + timedelta(days=1)
+            inicio = (agora() + timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0)
             db.session.add(Turma(modalidade="Pilates", professor="Professor Teste",
                                 inicio=inicio, fim=inicio+timedelta(hours=1), capacidade=1))
             db.session.commit()
@@ -65,7 +65,9 @@ class AcademiaTest(unittest.TestCase):
 
     def total_ativas(self):
         with self.app.app_context():
-            return db.session.scalar(select(func.count(Reserva.id)).where(Reserva.ativa.is_(True)))
+            return db.session.scalar(select(func.count(Reserva.id)).join(Turma).where(
+                Reserva.confirmada.is_(True), Turma.fim > agora()
+            ))
 
     def test_grade_publica_sem_dados_dos_alunos(self):
         resposta = self.client.get("/")
@@ -110,6 +112,9 @@ class AcademiaTest(unittest.TestCase):
             db.session.commit()
         self.assertIn("vaga foi liberada", self.post("/cancelar/1").text)
         self.assertIn("já foi cancelada", self.post("/cancelar/1").text)
+        with self.app.app_context():
+            reserva = db.session.get(Reserva, 1)
+            self.assertEqual(reserva.situacao(reserva.turma.fim), "cancelada")
         self.assertEqual(self.total_ativas(), 0)
         with self.app.app_context():
             db.session.get(Usuario, 1).mensalidade = "em_dia"
@@ -121,7 +126,6 @@ class AcademiaTest(unittest.TestCase):
     def test_aluno_nao_cancela_reserva_de_outro(self):
         self.login()
         self.post("/reservar/1")
-        self.login("dois@academia.test", self.app.test_client())
         outro = self.app.test_client()
         self.login("dois@academia.test", outro)
         self.assertEqual(self.post("/cancelar/1", client=outro).status_code, 403)
@@ -413,13 +417,15 @@ class AcademiaTest(unittest.TestCase):
             data_t1 = t1.inicio.date().isoformat()
             hi = t1.inicio.strftime("%H:%M")
             hf = t1.fim.strftime("%H:%M")
-        self.post("/recepcao/turmas/1/editar", {
+        aumento = self.post("/recepcao/turmas/1/editar", {
             "modalidade": "Pilates", "professor": "Professor Teste",
             "data": data_t1, "hora_inicio": hi, "hora_fim": hf, "capacidade": "2",
         }, client=recep)
+        self.assertIn("Turma atualizada", aumento.text)
         aluno2 = self.app.test_client()
         self.login("dois@academia.test", aluno2)
-        self.post("/reservar/1", client=aluno2)
+        self.assertIn("Reserva confirmada", self.post("/reservar/1", client=aluno2).text)
+        self.assertEqual(self.total_ativas(), 2)
         r_cap = self.post("/recepcao/turmas/1/editar", {
             "modalidade": "Pilates", "professor": "Professor Teste",
             "data": data_t1, "hora_inicio": hi, "hora_fim": hf, "capacidade": "1",
@@ -481,11 +487,13 @@ class AcademiaTest(unittest.TestCase):
     def test_desempenho_grade_e_reserva_t11(self):
         with redirect_stdout(io.StringIO()):
             popular(self.app)
-        t0 = time.perf_counter()
-        r_grade = self.client.get("/")
-        tempo_grade = time.perf_counter() - t0
-        self.assertEqual(r_grade.status_code, 200)
-        self.assertLess(tempo_grade, 1.5)
+        tempos = []
+        for _ in range(10):
+            inicio = time.perf_counter()
+            r_grade = self.client.get("/")
+            tempos.append(time.perf_counter() - inicio)
+            self.assertEqual(r_grade.status_code, 200)
+        self.assertLess(max(tempos), 1.5)
         self.assertNotIn("REC-001", r_grade.text)
         self.assertNotIn("REC-TEST", r_grade.text)
         self.assertNotIn("aluno@academia.test", r_grade.text)
@@ -494,11 +502,103 @@ class AcademiaTest(unittest.TestCase):
         self.assertNotIn("Equipe da Recepção", r_grade.text)
 
         self.login()
-        t1 = time.perf_counter()
-        r_res = self.post("/reservar/1")
-        tempo_reserva = time.perf_counter() - t1
-        self.assertIn("Reserva confirmada", r_res.text)
+        inicio = time.perf_counter()
+        reserva = self.post("/reservar/1")
+        tempo_reserva = time.perf_counter() - inicio
+        self.assertIn("Reserva confirmada", reserva.text)
         self.assertLess(tempo_reserva, 2.0)
+
+        inicio = time.perf_counter()
+        painel = self.client.get("/aluno")
+        tempo_painel = time.perf_counter() - inicio
+        self.assertEqual(painel.status_code, 200)
+        self.assertIn("Cancelar reserva", painel.text)
+        self.assertLess(tempo_painel, 1.5)
+
+        with self.app.app_context():
+            reserva_id = db.session.scalar(select(Reserva.id).where(Reserva.turma_id == 1))
+        inicio = time.perf_counter()
+        cancelamento = self.post(f"/cancelar/{reserva_id}")
+        tempo_cancelamento = time.perf_counter() - inicio
+        self.assertIn("vaga foi liberada", cancelamento.text)
+        self.assertLess(tempo_cancelamento, 2.0)
+        print(f"T11 (ms) | grade: média {sum(tempos) / len(tempos) * 1000:.2f}, máximo {max(tempos) * 1000:.2f}"
+              f" | painel: {tempo_painel * 1000:.2f} | reserva: {tempo_reserva * 1000:.2f}"
+              f" | cancelamento: {tempo_cancelamento * 1000:.2f}")
+
+    def test_conclusao_preserva_lista_e_permite_excluir_turma(self):
+        self.login()
+        self.post("/reservar/1")
+        recep = self.app.test_client()
+        self.login("recepcao@academia.test", recep)
+        with self.app.app_context():
+            reserva = db.session.get(Reserva, 1)
+            fim = reserva.turma.fim
+            self.assertEqual(reserva.situacao(fim - timedelta(seconds=1)), "ativa")
+            self.assertEqual(reserva.situacao(fim), "concluída")
+            self.assertEqual(reserva.turma.total_ativas(fim), 0)
+        with patch("app.agora", return_value=fim - timedelta(minutes=5)):
+            self.assertIn("reservas ativas", self.post("/recepcao/turmas/1/excluir", client=recep).text)
+        with patch("app.agora", return_value=fim):
+            self.assertIn("Aula encerrada", self.client.get("/").text)
+            self.assertNotIn("Cancelar reserva", self.client.get("/aluno").text)
+            lista = recep.get("/recepcao").text
+            self.assertIn("<li>Aluno Um</li>", lista)
+            self.assertIn("Turma excluída", self.post("/recepcao/turmas/1/excluir", client=recep).text)
+        with self.app.app_context():
+            self.assertIsNone(db.session.get(Reserva, 1))
+            self.assertIsNone(db.session.get(Turma, 1))
+
+    def test_remarcacao_nao_reativa_reserva_concluida(self):
+        self.login()
+        self.post("/reservar/1")
+        recep = self.app.test_client()
+        self.login("recepcao@academia.test", recep)
+        with self.app.app_context():
+            fim = db.session.get(Turma, 1).fim
+        with patch("app.agora", return_value=fim):
+            resposta = self.post("/recepcao/turmas/1/editar", {
+                "modalidade": "Pilates", "professor": "Professor Teste",
+                "data": (fim.date() + timedelta(days=1)).isoformat(),
+                "hora_inicio": "10:00", "hora_fim": "11:00", "capacidade": "1",
+            }, client=recep)
+            self.assertEqual(resposta.status_code, 400)
+            self.assertIn("Crie outra turma", resposta.text)
+            self.assertNotIn("Cancelar reserva", self.client.get("/aluno").text)
+
+    def test_seed_respeita_lotacao_apos_troca_de_email(self):
+        with redirect_stdout(io.StringIO()):
+            popular(self.app)
+        with self.app.app_context():
+            reserva = db.session.scalar(select(Reserva))
+            turma_id = reserva.turma_id
+            reserva.usuario.email = "novoemail@academia.test"
+            db.session.commit()
+        with redirect_stdout(io.StringIO()):
+            popular(self.app)
+        with self.app.app_context():
+            turma = db.session.get(Turma, turma_id)
+            self.assertEqual(turma.total_confirmadas(), 1)
+            self.assertEqual(turma.reservas[0].usuario.email, "novoemail@academia.test")
+
+    def test_seed_reconhece_recepcao_pela_matricula(self):
+        with self.app.app_context():
+            db.session.get(Usuario, 4).email = "outra.recepcao@academia.test"
+            db.session.commit()
+        with redirect_stdout(io.StringIO()):
+            popular(self.app)
+        with self.app.app_context():
+            recep = db.session.scalar(select(Usuario).where(Usuario.matricula_funcional == "REC-001"))
+            recep.email = "balcao@academia.test"
+            identificador = recep.id
+            db.session.commit()
+        with redirect_stdout(io.StringIO()):
+            popular(self.app)
+        with self.app.app_context():
+            self.assertEqual(db.session.get(Usuario, identificador).email, "balcao@academia.test")
+            self.assertEqual(db.session.scalar(select(func.count(Usuario.id)).where(
+                Usuario.matricula_funcional == "REC-001"
+            )), 1)
 
     def test_recepcao_turmas_filtro_futuras_todas_passadas(self):
         with self.app.app_context():

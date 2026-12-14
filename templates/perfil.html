@@ -63,7 +63,7 @@
   {% if usuario_atual.perfil == 'aluno' %}
     <section class="cartao zona-perigo">
       <h2>Privacidade e exclusão de conta (LGPD)</h2>
-      <p>Ao excluir sua conta, todos os seus dados cadastrais serão apagados permanentemente e suas reservas futuras serão canceladas, liberando as vagas imediatamente.</p>
+      <p>A exclusão apaga seus dados e todas as suas reservas, inclusive as de aulas passadas. As vagas das aulas futuras ficam disponíveis de novo. Essa ação é permanente.</p>
       <form class="campos" method="post" action="{{ url_for('excluir_conta') }}" data-confirmar="Tem certeza? Sua conta, seus dados cadastrais e todas as suas reservas serão excluídos permanentemente.">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div>

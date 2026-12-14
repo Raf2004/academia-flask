@@ -35,11 +35,14 @@
             <td>{{ turma.professor }}</td>
             <td>{{ turma.inicio.strftime('%d/%m/%Y') }}</td>
             <td class="horario">{{ turma.inicio.strftime('%H:%M') }} às {{ turma.fim.strftime('%H:%M') }}</td>
-            <td>{{ confirmados }} / {{ turma.capacidade }}</td>
+            <td>
+              {{ confirmados }} / {{ turma.capacidade }}
+              {% if turma.fim <= agora %}<small>Aula encerrada</small>{% endif %}
+            </td>
             <td>
               <div class="acoes">
                 <a class="botao secundario" href="{{ url_for('recepcao_turma_editar', turma_id=turma.id) }}">Editar</a>
-                <form method="post" action="{{ url_for('recepcao_turma_excluir', turma_id=turma.id) }}" data-confirmar="Excluir a turma {{ turma.modalidade }} de {{ turma.inicio.strftime('%d/%m/%Y às %H:%M') }}?">
+                <form method="post" action="{{ url_for('recepcao_turma_excluir', turma_id=turma.id) }}" data-confirmar="Excluir a turma {{ turma.modalidade }} de {{ turma.inicio.strftime('%d/%m/%Y às %H:%M') }}?{% if turma.fim <= agora %} A lista de inscritos também será apagada.{% endif %}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   <button class="perigo" type="submit">Excluir</button>
                 </form>

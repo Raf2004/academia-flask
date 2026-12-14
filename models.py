@@ -57,6 +57,14 @@ class Turma(db.Model):
         passive_deletes=True,
     )
 
+    def total_ativas(self, instante):
+        return 0 if self.fim <= instante else self.total_confirmadas()
+
+    def total_confirmadas(self):
+        return db.session.scalar(db.select(db.func.count(Reserva.id)).where(
+            Reserva.turma_id == self.id, Reserva.confirmada.is_(True)
+        ))
+
 
 class Reserva(db.Model):
     __tablename__ = "reservas"
@@ -73,6 +81,13 @@ class Reserva(db.Model):
         db.Integer, db.ForeignKey("turmas.id", ondelete="CASCADE"), nullable=False
     )
     criada_em = db.Column(db.DateTime, nullable=False)
-    ativa = db.Column(db.Boolean, nullable=False, default=True)
+    confirmada = db.Column("ativa", db.Boolean, nullable=False, default=True)
     usuario = db.relationship("Usuario", back_populates="reservas")
     turma = db.relationship("Turma", back_populates="reservas")
+
+    def situacao(self, instante):
+        if not self.confirmada:
+            return "cancelada"
+        if self.turma.fim <= instante:
+            return "concluída"
+        return "ativa"

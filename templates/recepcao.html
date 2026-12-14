@@ -64,7 +64,7 @@
             <td>
               <div class="acoes">
                 <a class="botao secundario" href="{{ url_for('recepcao_aluno_editar', usuario_id=aluno.id) }}">Editar</a>
-                <form method="post" action="{{ url_for('recepcao_aluno_excluir', usuario_id=aluno.id) }}" data-confirmar="Excluir o aluno {{ aluno.nome }} e cancelar todas as suas reservas?">
+                <form method="post" action="{{ url_for('recepcao_aluno_excluir', usuario_id=aluno.id) }}" data-confirmar="Excluir a conta de {{ aluno.nome }} e apagar todas as reservas, inclusive as de aulas passadas?">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   <button class="perigo" type="submit">Excluir</button>
                 </form>

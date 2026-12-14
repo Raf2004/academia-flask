@@ -230,13 +230,14 @@ def create_app(test_config=None):
         ).all()
         ocupacao = dict(db.session.execute(
             select(Reserva.turma_id, func.count(Reserva.id))
-            .where(Reserva.ativa.is_(True)).group_by(Reserva.turma_id)
+            .where(Reserva.confirmada.is_(True)).group_by(Reserva.turma_id)
         ).all())
         minhas = {}
         if g.usuario and g.usuario.perfil == "aluno":
             minhas = {r.turma_id: r.id for r in db.session.scalars(
-                select(Reserva).where(
-                    Reserva.usuario_id == g.usuario.id, Reserva.ativa.is_(True)
+                select(Reserva).join(Turma).where(
+                    Reserva.usuario_id == g.usuario.id, Reserva.confirmada.is_(True),
+                    Turma.inicio > agora(), Turma.inicio < fim,
                 )
             )}
         return render_template(
@@ -409,7 +410,7 @@ def create_app(test_config=None):
     def aluno():
         reservas = db.session.scalars(
             select(Reserva).join(Turma).where(
-                Reserva.usuario_id == g.usuario.id, Reserva.ativa.is_(True),
+                Reserva.usuario_id == g.usuario.id, Reserva.confirmada.is_(True),
                 Turma.inicio > agora(),
             ).order_by(Turma.inicio)
         ).all()
@@ -426,19 +427,18 @@ def create_app(test_config=None):
                 reserva = db.session.scalar(select(Reserva).where(
                     Reserva.usuario_id == usuario_id, Reserva.turma_id == turma_id
                 ))
-                if reserva and reserva.ativa:
-                    raise RegraNegocio("Você já tem uma reserva nesta turma.")
-                if turma.inicio <= agora():
+                instante = agora()
+                if turma.inicio <= instante:
                     raise RegraNegocio("Esta aula já começou. Escolha outro horário.")
+                if reserva and reserva.confirmada:
+                    raise RegraNegocio("Você já tem uma reserva nesta turma.")
                 if usuario.mensalidade != "em_dia":
                     raise RegraNegocio("Mensalidade pendente. Procure a recepção para regularizar.")
-                ocupadas = db.session.scalar(select(func.count(Reserva.id)).where(
-                    Reserva.turma_id == turma_id, Reserva.ativa.is_(True)
-                ))
+                ocupadas = turma.total_ativas(instante)
                 if ocupadas >= turma.capacidade:
                     raise RegraNegocio("Turma cheia. Não há vagas disponíveis.")
                 if reserva:
-                    reserva.ativa = True
+                    reserva.confirmada = True
                     reserva.criada_em = agora()
                 else:
                     db.session.add(Reserva(
@@ -462,11 +462,12 @@ def create_app(test_config=None):
                 reserva = db.get_or_404(Reserva, reserva_id)
                 if reserva.usuario_id != usuario_id:
                     abort(403)
-                if not reserva.ativa:
+                instante = agora()
+                if reserva.situacao(instante) == "cancelada":
                     raise RegraNegocio("Esta reserva já foi cancelada.")
-                if reserva.turma.inicio <= agora():
+                if reserva.turma.inicio <= instante:
                     raise RegraNegocio("Esta aula já começou e não pode mais ser cancelada.")
-                reserva.ativa = False
+                reserva.confirmada = False
             flash("Reserva cancelada. A vaga foi liberada.", "success")
         except RegraNegocio as erro:
             flash(str(erro), "warning")
@@ -490,7 +491,7 @@ def create_app(test_config=None):
             Usuario.perfil == "aluno"
         ).order_by(Usuario.nome)).all()
         listas = {t.id: db.session.scalars(select(Usuario).join(Reserva).where(
-            Reserva.turma_id == t.id, Reserva.ativa.is_(True)
+            Reserva.turma_id == t.id, Reserva.confirmada.is_(True)
         ).order_by(Usuario.nome)).all() for t in turmas}
         return render_template("recepcao.html", turmas=turmas, alunos=alunos,
                                listas=listas, dia=dia)
@@ -529,9 +530,9 @@ def create_app(test_config=None):
         turmas = db.session.scalars(consulta).all()
         ocupacao = dict(db.session.execute(
             select(Reserva.turma_id, func.count(Reserva.id))
-            .where(Reserva.ativa.is_(True)).group_by(Reserva.turma_id)
+            .where(Reserva.confirmada.is_(True)).group_by(Reserva.turma_id)
         ).all())
-        return render_template("recepcao_turmas.html", turmas=turmas, ocupacao=ocupacao, filtro=filtro)
+        return render_template("recepcao_turmas.html", turmas=turmas, ocupacao=ocupacao, filtro=filtro, agora=agora())
 
     @app.route("/recepcao/turmas/nova", methods=["GET", "POST"])
     @acesso("recepcao")
@@ -587,12 +588,15 @@ def create_app(test_config=None):
             try:
                 with transacao_escrita():
                     turma_db = db.get_or_404(Turma, turma_id)
-                    ocupadas = db.session.scalar(select(func.count(Reserva.id)).where(
-                        Reserva.turma_id == turma_id, Reserva.ativa.is_(True)
-                    ))
-                    if limpos["capacidade"] < ocupadas:
+                    instante = agora()
+                    confirmadas = turma_db.total_confirmadas()
+                    encerrada = turma_db.fim <= instante
+                    if encerrada and confirmadas and limpos["fim"] > instante:
+                        raise RegraNegocio("A aula já terminou. Crie outra turma para o novo horário.")
+                    if limpos["capacidade"] < confirmadas:
+                        motivo = "inscrições registradas" if encerrada else "reservas ativas"
                         raise RegraNegocio(
-                            f"Não é possível reduzir a capacidade abaixo das {ocupadas} reservas ativas."
+                            f"Não é possível reduzir a capacidade abaixo de {confirmadas} {motivo}."
                         )
                     conflito = db.session.scalar(select(Turma).where(
                         Turma.modalidade == limpos["modalidade"],
@@ -628,9 +632,7 @@ def create_app(test_config=None):
         try:
             with transacao_escrita():
                 turma = db.get_or_404(Turma, turma_id)
-                ocupadas = db.session.scalar(select(func.count(Reserva.id)).where(
-                    Reserva.turma_id == turma_id, Reserva.ativa.is_(True)
-                ))
+                ocupadas = turma.total_ativas(agora())
                 if ocupadas > 0:
                     raise RegraNegocio("Não é possível excluir uma turma com reservas ativas.")
                 db.session.delete(turma)

@@ -3,24 +3,26 @@
 {% block content %}
   <article class="cartao">
     <h1>Termos de Uso e Privacidade (LGPD)</h1>
-    <p>Estes termos explicam como seus dados são usados no sistema da academia, seguindo a Lei Geral de Proteção de Dados (Lei nº 13.709/2018).</p>
+    <p>Aqui você pode consultar quais dados a academia guarda, para que eles servem e como corrigir ou excluir seus dados.</p>
 
     <h2>1. Quais dados são salvos</h2>
     <ul>
-      <li><strong>Nome e e-mail:</strong> usados para login, identificação da conta e lista de presença da recepção.</li>
+      <li><strong>Nome e e-mail:</strong> o e-mail identifica a conta no login. A recepção usa o nome para conferir a lista de inscritos.</li>
       <li><strong>Telefone (opcional):</strong> usado apenas se a recepção precisar avisar sobre alguma turma ou mensalidade.</li>
       <li><strong>Reservas e mensalidade:</strong> usados para controlar as vagas disponíveis e liberar novos agendamentos.</li>
     </ul>
 
+    <p>No cadastro pelo site, você precisa aceitar estes termos. No balcão, a recepção só registra a data do aceite se você confirmar que concorda.</p>
+
     <h2>2. Segurança</h2>
     <ul>
-      <li>A senha é salva com hash criptográfico, nunca em texto puro.</li>
+      <li>O sistema guarda apenas o hash da senha para conferir o login.</li>
       <li>A grade semanal pública mostra só horários, modalidades, professores e total de vagas, sem expor dados dos alunos.</li>
       <li>Por segurança, a sessão expira após 30 minutos sem atividade.</li>
     </ul>
 
     <h2>3. Edição e exclusão da conta</h2>
-    <p>Você pode alterar seus dados ou <strong>excluir sua conta e todos os seus dados</strong> a qualquer momento em <strong>Meu perfil</strong>. Ao excluir a conta, suas reservas futuras também são removidas para liberar as vagas.</p>
+    <p>Em <strong>Meu perfil</strong>, você pode corrigir seus dados e trocar a senha. Se você é aluno, também pode <strong>excluir sua conta</strong> após confirmar a senha. Essa ação apaga seus dados e todas as suas reservas, inclusive as de aulas passadas. As vagas das aulas futuras ficam disponíveis de novo.</p>
 
     <div class="acoes">
       <a class="botao" href="{{ url_for('cadastro') }}">Criar conta</a>

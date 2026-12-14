@@ -21,9 +21,11 @@
             <th scope="row">{{ turma.modalidade }}<small>Prof. {{ turma.professor }}</small></th>
             <td>{{ turma.inicio.strftime('%d/%m/%Y') }}</td>
             <td class="horario">{{ turma.inicio.strftime('%H:%M') }} às {{ turma.fim.strftime('%H:%M') }}</td>
-            <td>{{ livres }} de {{ turma.capacidade }}</td>
+            <td>{{ livres ~ " de " ~ turma.capacidade if turma.inicio > agora else "—" }}</td>
             <td>
-              {% if turma.inicio <= agora %}
+              {% if turma.fim <= agora %}
+                Aula encerrada
+              {% elif turma.inicio <= agora %}
                 Aula iniciada
               {% elif turma.id in minhas %}
                 <form method="post" action="{{ url_for('cancelar', reserva_id=minhas[turma.id]) }}">
